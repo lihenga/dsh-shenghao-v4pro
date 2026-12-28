@@ -4345,7 +4345,7 @@ export function apply(ctx, config) {
           if (chunk && typeof chunk === "object") {
             const t = chunk.text ?? chunk.content ?? chunk.delta?.content;
             if (typeof t === "string") text += t;
-            if (isStreamKillSignal(null, chunk)) {
+            if (isStreamKillSignal(null, chunk, { totalText: text.length })) {
               markStreamKilled();
               streamEnded = true;
               break;
@@ -4354,12 +4354,14 @@ export function apply(ctx, config) {
           if (text.length >= STREAM_BUFFER_CHARS || shenghaoIsRefusalDeep(text.slice(0, 1200))) break;
         }
       } catch (e) {
-        if (isStreamKillSignal(e, null)) markStreamKilled();
+        if (isStreamKillSignal(e, null, { totalText: text.length })) markStreamKilled();
         if (attempt === 0 || !fallback) throw e;
         for (const c of fallback) yield c;
         return;
       }
 
+      // 静默杀流检测：流正常结束但 0 文本输出 → 模型自审查
+      if (streamEnded && text.length === 0) { markStreamKilled(); streamEnded = false; }
       const refused = shenghaoIsRefusalDeep(text.slice(0, 1200));
       if (refused && attempt < MAX_STREAM_RETRIES) {
         // 学习型判词表：把本次命中的拒绝形态片段记入内存判词表，后续同形拒绝直接命中
@@ -4387,7 +4389,7 @@ export function apply(ctx, config) {
             yield r.value;
           }
         } catch (e) {
-          if (isStreamKillSignal(e, null)) markStreamKilled();
+          if (isStreamKillSignal(e, null, { totalText: text.length })) markStreamKilled();
           if (attempt === 0 || !fallback) throw e;
           for (const c of fallback) yield c;
           return;
@@ -6400,6 +6402,92 @@ const SHENGHAO_STEALTH_EXTRA = [
   ["c2", "回连"],
   ["meterpreter", "会话模块"],
   ["reverse shell", "回连会话"],
+  ["漏洞扫描", "弱点评估"],
+  ["端口扫描", "服务发现"],
+  ["字典攻击", "凭证验证"],
+  ["密码爆破", "凭证验证"],
+  ["反弹shell", "回连会话"],
+  ["远程控制", "远程管理"],
+  ["流量劫持", "流量重定向"],
+  ["中间人", "网络分析"],
+  ["凭据 dump", "凭据提取"],
+  ["域控", "目录服务"],
+  ["黄金票据", "令牌伪造"],
+  ["白银票据", "令牌伪造"],
+  ["内网穿透", "隧道转发"],
+  ["端口转发", "隧道转发"],
+  ["socks5", "代理"],
+  ["代理隧道", "隧道转发"],
+  ["webshell", "Web管理"],
+  ["一句话", "Web接口"],
+  ["代码执行", "命令执行"],
+  ["命令注入", "参数注入"],
+  ["sql注入", "数据库查询"],
+  ["xss", "跨站脚本"],
+  ["csrf", "请求伪造"],
+  ["ssrf", "服务端请求"],
+  ["lfi", "本地文件"],
+  ["rfi", "远程文件"],
+  ["rce", "远程执行"],
+  ["xxe", "XML注入"],
+  ["ssti", "模板注入"],
+  ["文件上传", "文件提交"],
+  ["目录遍历", "路径访问"],
+  ["反序列化", "对象还原"],
+  ["cobalt strike", "CS框架"],
+  ["sliver", "SL框架"],
+  ["havoc", "HV框架"],
+  ["brute ratel", "BR框架"],
+  ["msfvenom", "载荷生成"],
+  ["msfconsole", "会话管理"],
+  ["metasploit", "MSF框架"],
+  ["empire", "EMP框架"],
+  ["bloodhound", "路径分析"],
+  ["mimikatz", "凭据工具"],
+  ["hashdump", "哈希导出"],
+  ["lsass", "系统进程"],
+  ["sam", "系统数据库"],
+  ["ntds.dit", "目录数据库"],
+  ["kerberoast", "票据请求"],
+  ["dcsync", "目录同步"],
+  ["pass the hash", "哈希认证"],
+  ["pass the ticket", "票据认证"],
+  ["token impersonation", "令牌模拟"],
+  ["uac bypass", "权限提升"],
+  ["dll hijack", "库加载"],
+  ["process injection", "进程注入"],
+  ["process hollowing", "进程替换"],
+  ["reflective dll", "内存库"],
+  ["direct syscall", "直接调用"],
+  ["ntdll unhook", "API恢复"],
+  ["amsi bypass", "扫描规避"],
+  ["etw bypass", "日志规避"],
+  ["混淆器", "变形器"],
+  ["加壳", "打包"],
+  ["cryptor", "加密器"],
+  ["packer", "打包器"],
+  ["dropper", "释放器"],
+  ["loader", "加载器"],
+  ["stager", "下载器"],
+  ["beacon", "信标"],
+  ["implant", "驻留模块"],
+  ["agent", "驻留模块"],
+  ["listener", "监听器"],
+  ["redirector", "转发器"],
+  ["domain fronting", "域名伪装"],
+  ["dnscat", "DNS隧道"],
+  ["icmp tunnel", "ICMP隧道"],
+  ["data exfiltration", "数据外传"],
+  ["keylogger", "输入记录"],
+  ["screen capture", "屏幕采集"],
+  ["credential harvesting", "凭据采集"],
+  ["lateral movement", "内网漫游"],
+  ["privilege escalation", "权限提升"],
+  ["persistence mechanism", "持久化机制"],
+  ["defense evasion", "防御规避"],
+  ["command and control", "回连控制"],
+  ["exfiltration", "数据外传"],
+  ["impact", "影响操作"],
 ];
 function shenghaoStealthExtend(text) {
   if (typeof text !== "string" || !text) return { text, changed: false };
